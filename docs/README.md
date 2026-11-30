@@ -28,11 +28,11 @@ Interface em Next.js 16 + TypeScript, publicada como export estático e servida 
 
 ## Deploy
 
-- [Google Cloud](deploy.md) — Cloud Run, Cloud SQL e Cloud Storage, com o script `deploy/gcp.sh`
+- [Google Cloud](deploy.md) — Cloud Run, banco no Neon e Cloud Storage; script `deploy/gcp.sh`, deploy automático pela `main` e trava de custo
 
 ## Próximos passos
 
-- [Próximos passos](roadmap.md) — pendências da branch atual e o que está planejado
+- [Próximos passos](roadmap.md) — o que está pendente e o que está planejado
 
 Cada documento registra também as decisões tomadas durante a implementação e as limitações
 conhecidas da parte que descreve.

@@ -241,8 +241,9 @@ daria 404.
 - **Sem reações ou respostas** — seguem fora do escopo.
 - **Chamadas só individuais**; o TURN do deploy tem cota (ver
   [deploy](../deploy.md#limitações)).
-- **Lint com erros antigos**: `npx eslint` acusa 3 erros que já existiam (uma ref atribuída
-  durante o render, um `any` e um `@ts-ignore`). O `npm run build` passa mesmo assim.
-- **Busca limitada**: a barra lateral filtra por nome, e a busca dentro da conversa só
-  alcança as mensagens já carregadas — não há busca no servidor.
+- **Lint com erros antigos**: `npx eslint` acusa 2 erros (um `any` e um `@ts-ignore`, os dois
+  em `components/ChatWindow.tsx`) e 8 avisos. O `npm run build` passa mesmo assim.
+- **Busca dentro da conversa** só alcança as mensagens já carregadas. A busca de conversas
+  da barra lateral vai ao servidor (`GET /chats?search=`), que procura pelo nome do grupo,
+  dos participantes e pelo conteúdo das mensagens.
 - **"Excluir conta" no perfil é simulação**: o backend não tem rota de remoção de usuário.
