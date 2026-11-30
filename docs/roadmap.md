@@ -1,23 +1,15 @@
 # Próximos passos
 
-O que ficou pendente ou foi planejado, em ordem sugerida. Atualizado em novembro de 2026,
-depois das chamadas de voz individuais, da foto de perfil no Cloud Storage e da galeria com
-documentos.
+O que ficou pendente ou foi planejado. Atualizado no fim de novembro de 2026, com a
+aplicação publicada no Google Cloud e o deploy automático pela `main` funcionando.
 
-## Antes de juntar a branch atual na `develop`
+## Entrega do bimestre
 
-A branch `feat/chamada-de-voz` já está no GitHub, com pull request aberto para a `develop`.
-
-- [x] **Testar a chamada com microfone de verdade**, em dois navegadores e com fone.
-- [ ] **Avisar o grupo sobre as fotos de perfil antigas.** Elas ficavam no disco do servidor e
-  deixaram de aparecer (o avatar mostra as iniciais); cada pessoa precisa enviar a foto de
-  novo. Depois disso, a pasta `backend/uploads/` pode ser apagada.
-- [x] **Não versionar as pastas `web-chat/` e `__MACOSX/`** que estão soltas na raiz do
-  repositório (parecem de um zip extraído). Ficaram fora dos commits, mas continuam no disco.
-- [x] **Commit e pull request** para `develop`.
-- [ ] **Atualizar o documento da disciplina:** agora são seis módulos (entraram `storage` e
-  `call`), 208 testes, as fotos de perfil e de grupo também vão para o Cloud Storage e há chamadas de voz
-  por WebRTC (referência: RFC 8825).
+- [x] **Aplicação publicada** no Google Cloud Run, com banco PostgreSQL em nuvem (Neon) e
+  arquivos no Cloud Storage: https://webchat-526263320837.us-central1.run.app
+- [x] **Deploy automático** a cada merge na `main`, pelo GitHub Actions.
+- [x] **Documentação técnica** atualizada: sete módulos, 15 migrations e 277 testes.
+- [ ] **Enviar a URL e a documentação em PDF.**
 
 ## Chamadas de voz
 
@@ -70,8 +62,8 @@ A branch `feat/chamada-de-voz` já está no GitHub, com pull request aberto para
 
 ## Qualidade
 
-- [ ] **Corrigir os 3 erros antigos de lint do frontend** (uma ref atribuída durante o render,
-  um `any` e um `@ts-ignore`).
+- [ ] **Corrigir os 2 erros antigos de lint do frontend** (um `any` e um `@ts-ignore`, os
+  dois em `components/ChatWindow.tsx`).
 - [ ] **Testes de frontend**: Testing Library para os componentes e Playwright para o fluxo
   completo, incluindo dois usuários conversando.
 - [ ] **Testcontainers com PostgreSQL** nos testes de integração, para validar o SQL real em
@@ -79,7 +71,7 @@ A branch `feat/chamada-de-voz` já está no GitHub, com pull request aberto para
 
 ## Produção
 
-- [ ] **Publicar no Google Cloud** com o script `deploy/gcp.sh` (Cloud Run, Cloud SQL e
+- [x] **Publicar no Google Cloud** com o script `deploy/gcp.sh` (Cloud Run, banco no Neon e
   Cloud Storage, com HTTPS automático). Ver [deploy](deploy.md).
 - [x] **Deploy automático** a cada merge na `main`, pelo GitHub Actions (ver
   [deploy](deploy.md#deploy-automático-pela-main)).

@@ -12,7 +12,7 @@ A documentação de cada módulo fica em [modules/](modules/).
 | ---- | ------- |
 | Linguagem | Java 17 |
 | Framework | Spring Boot 3.5 (Web, Data JPA, Validation, Security, WebSocket) |
-| Persistência | PostgreSQL 16 + Hibernate |
+| Persistência | PostgreSQL + Hibernate (16 no desenvolvimento; em produção, o do Neon) |
 | Migrations | Flyway |
 | Autenticação | JWT (JJWT 0.12.6), stateless |
 | Tempo real | STOMP sobre WebSocket nativo, broker em memória do Spring |
@@ -168,7 +168,7 @@ cd backend
 ./mvnw test
 ```
 
-São 273 métodos `@Test`, em quatro camadas:
+São 277 métodos `@Test`, em quatro camadas:
 
 | Tipo | Como | Cobre |
 | ---- | ---- | ----- |
@@ -192,10 +192,11 @@ O perfil `test` usa H2 para que a suíte rode sem Docker — a contrapartida est
 - **Broker em memória**: o tempo real funciona em um processo. Rodar duas instâncias exigiria
   um broker externo (RabbitMQ/Redis) ou sessões afinadas por usuário. O mesmo vale para a
   presença e para as chamadas em andamento.
-- **Chamadas só individuais e sem TURN**: ver [call](modules/call.md#limitações-conhecidas).
+- **Chamadas só individuais, e o TURN gratuito tem cota**: ver
+  [call](modules/call.md#limitações-conhecidas).
 - **Arquivos com URL pública e nunca apagados**: ver
   [storage](modules/storage.md#limitações-conhecidas).
 - **Sem paginação em `GET /users`**: adequado ao número de colaboradores esperado.
 - **Sem remoção de usuário**: fora do escopo.
-- **Deploy em cloud não feito**: o projeto roda local e em container, mas não há pipeline nem
-  ambiente publicado.
+- **Nível gratuito em produção**: o servidor desliga sem uso (o primeiro acesso demora mais) e
+  o banco do Neon tem 0,5 GB. Ver [deploy](../deploy.md#limitações).
