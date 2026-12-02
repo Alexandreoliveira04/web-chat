@@ -17,7 +17,7 @@ componente, porque o resultado não interessa a mais ninguém: o upload de arqui
 | `IncomingCall` | modal de chamada recebida, com atender e recusar |
 | `CallBar` | barra "Voz conectada" no rodapé da lista, com tempo, mudo e desligar |
 | `NewGroupModal` | criação de grupo |
-| `GroupSettingsModal` | foto e nome do grupo, adicionar, remover e sair |
+| `GroupSettingsModal` | foto e nome do grupo, adicionar, remover, sair e excluir o grupo |
 | `ProfileModal` | editar o próprio nome e a foto de perfil |
 | `AvatarPicker` | foto redonda clicável com recorte e zoom, usada no perfil e no grupo |
 | `Modal` | casca dos modais |
@@ -140,7 +140,8 @@ participantes") — o `+1` é o próprio usuário, que o backend adiciona como d
 O conteúdo depende de quem abre: **trocar a foto**, **renomear** e **remover participante**
 só aparecem para o dono (os outros veem a foto, sem poder clicar), e o dono não pode se remover — para sair do próprio grupo ele usa "Sair do grupo",
 que transfere a posse no backend. Todo participante vê a lista com o rótulo "dono" e o botão
-de sair.
+de sair. Só o dono vê **Excluir grupo**, que pede confirmação no próprio modal antes de
+apagar o grupo para todos.
 
 O modal não replica as regras do servidor: ele esconde o que não se aplica e exibe em
 vermelho a mensagem de erro que a API devolver.

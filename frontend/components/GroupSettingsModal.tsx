@@ -17,6 +17,7 @@ interface Props {
   onAdd: (userId: number) => Promise<void>;
   onRemove: (userId: number) => Promise<void>;
   onLeave: () => Promise<void>;
+  onDelete: () => Promise<void>;
 }
 
 export default function GroupSettingsModal({
@@ -29,9 +30,11 @@ export default function GroupSettingsModal({
   onAdd,
   onRemove,
   onLeave,
+  onDelete,
 }: Props) {
   const [nome, setNome] = useState(chat.name ?? "");
   const [erro, setErro] = useState<string | null>(null);
+  const [confirmandoExclusao, setConfirmandoExclusao] = useState(false);
 
   const souDono = chat.ownerId === me.id;
   const foraDoGrupo = contactsWithoutMe(users, me.id).filter(
@@ -134,6 +137,39 @@ export default function GroupSettingsModal({
         >
           Sair do grupo
         </button>
+
+        {souDono &&
+          (confirmandoExclusao ? (
+            <div className="space-y-2 rounded-lg border border-red-500/40 p-3">
+              <p className="text-sm text-slate-300">
+                Excluir o grupo apaga todas as mensagens para todos os participantes. Confirmar?
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  className="flex-1 rounded-lg bg-red-600 py-2 text-sm text-white hover:bg-red-500"
+                  onClick={() => executar(onDelete)}
+                >
+                  Excluir
+                </button>
+                <button
+                  type="button"
+                  className="flex-1 rounded-lg border border-slate-700 py-2 text-sm text-slate-300 hover:bg-slate-800"
+                  onClick={() => setConfirmandoExclusao(false)}
+                >
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="w-full rounded-lg bg-red-600/90 py-2 text-sm text-white transition hover:bg-red-500"
+              onClick={() => setConfirmandoExclusao(true)}
+            >
+              Excluir grupo
+            </button>
+          ))}
       </div>
     </Modal>
   );

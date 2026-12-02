@@ -1,123 +1,401 @@
 # Web Chat
 
-Aplicação web de chat interno entre colaboradores, com tudo em tempo real por WebSocket:
+Chat interno entre colaboradores, em tempo real.
 
-- **Contas:** cadastro e login com papéis (usuário e administrador), foto de perfil e presença
-  online/offline.
-- **Conversas:** individuais e em grupo (com nome, dono e foto), busca de conversas por nome
-  do grupo, participante ou conteúdo das mensagens.
-- **Mensagens:** envio, edição e exclusão, histórico paginado e marcação de leitura por
-  participante.
-- **Arquivos:** fotos, vídeos e documentos no Google Cloud Storage, com galeria por conversa.
-- **Chamadas de voz** individuais por WebRTC.
-- **Jogos:** jogo da velha, damas e xadrez entre colaboradores, e campo minado e paciência
-  com ranking de tempo.
+| | |
+| --- | --- |
+| **Sistema** | Web Chat |
+| **Disciplina** | Programação para Web II — UNAERP (Universidade de Ribeirão Preto) |
+| **Aplicação publicada** | **https://webchat-526263320837.us-central1.run.app** |
+| **Repositório** | https://github.com/Alexandreoliveira04/web-chat |
+| **Documentação completa (PDF)** | entregue no portal da disciplina; este README espelha as mesmas seções |
 
-Backend em **Java 17 + Spring Boot 3**, organizado como monólito modular seguindo MVC, com
-PostgreSQL. Frontend em **Next.js 16 + TypeScript**, publicado como export estático e servido
-pelo próprio backend — um processo, um artefato.
+**Integrantes**
+
+| Nome | RA |
+| ---- | -- |
+| Alexandre Rodrigues de Oliveira | 843950 |
+| Leonardo Martins Guimarães Elias | 842748 |
+| Renê Sant'Anna de Lima | 842640 |
+| Sávio Mariguela Decaro | 842735 |
+
+**Sumário:** [1. Visão geral e escopo](#1-visão-geral-e-escopo) ·
+[2. Arquitetura](#2-arquitetura-do-sistema) ·
+[3. Banco de dados](#3-modelagem-do-banco-de-dados) ·
+[4. Rotas](#4-rotas-e-endpoints) ·
+[5. Implantação](#5-guia-de-implantação-deploy) ·
+[Testes](#testes) · [Documentação técnica](#documentação-técnica)
+
+---
+
+## 1. Visão geral e escopo
+
+### Problema
+
+Equipes pequenas costumam conversar por aplicativos pessoais, misturando assuntos de
+trabalho com a vida particular e espalhando arquivos em vários lugares. O Web Chat reúne
+em uma única aplicação web, acessível pelo navegador, as conversas individuais e em grupo,
+a troca de arquivos e as chamadas de voz entre colaboradores. Tudo é atualizado em tempo
+real, sem recarregar a página. Uma área de jogos completa o espaço de convivência da equipe.
+
+### Público-alvo
+
+Colaboradores de uma mesma empresa ou equipe, como empresas pequenas e médias, setores
+internos e grupos de estudo, que precisam de um canal de comunicação próprio. O acesso
+pode ser pelo computador ou pelo celular.
+
+### Requisitos funcionais
+
+| Código | Requisito |
+| ------ | --------- |
+| RF01 | Cadastrar usuário com nome, e-mail e senha |
+| RF02 | Entrar com e-mail e senha, recebendo um token de acesso (JWT) |
+| RF03 | Editar o próprio perfil: nome e foto |
+| RF04 | Listar os colaboradores com a presença (online/offline) |
+| RF05 | Iniciar conversa individual, única por par de usuários |
+| RF06 | Criar, listar, consultar, renomear, trocar a foto e excluir grupos (excluir é só para o dono) |
+| RF07 | Adicionar e remover participantes do grupo e sair do grupo |
+| RF08 | Enviar, listar (histórico paginado), editar e excluir mensagens (editar e excluir é só para o autor) |
+| RF09 | Mostrar confirmação de leitura por participante e contador de mensagens não lidas |
+| RF10 | Buscar conversas pelo nome do grupo, por participante ou pelo conteúdo das mensagens |
+| RF11 | Enviar fotos, vídeos e documentos de até 10 MB, com galeria por conversa |
+| RF12 | Fazer chamada de voz individual |
+| RF13 | Desafiar colaboradores para jogo da velha, damas e xadrez, com as jogadas validadas no servidor |
+| RF14 | Jogar campo minado e paciência, com ranking de tempo |
+| RF15 | Permitir ao administrador alterar os dados e o papel (USER/ADMIN) dos usuários |
+
+### Requisitos não funcionais
+
+| Código | Requisito |
+| ------ | --------- |
+| RNF01 | **Segurança:** senhas guardadas com hash BCrypt; token JWT com validade de 1 hora; rotas protegidas (`401` sem token, `403` sem permissão); papéis USER e ADMIN |
+| RNF02 | **Validação** no front-end (atributos dos formulários) e no back-end (Bean Validation, com erro `400` padronizado) |
+| RNF03 | **Proteção contra SQL Injection:** acesso ao banco só pelo JPA/Hibernate, com consultas parametrizadas e nenhuma SQL montada por concatenação |
+| RNF04 | **Proteção contra XSS:** o React escapa todo texto exibido, e o projeto não usa `dangerouslySetInnerHTML` |
+| RNF05 | **Tempo real:** mensagens, leitura, presença e grupos atualizados por WebSocket (STOMP) |
+| RNF06 | **Banco relacional em nuvem:** PostgreSQL no Neon, com schema versionado pelo Flyway e nomes em `snake_case` |
+| RNF07 | **Publicação:** acesso público por HTTPS no Google Cloud Run |
+| RNF08 | **Credenciais fora do repositório:** variáveis de ambiente e Google Secret Manager; o repositório só tem o `.env.example` |
+| RNF09 | **Responsividade:** a interface funciona no computador e no celular |
+| RNF10 | **Qualidade:** 282 testes automatizados, que rodam antes de cada publicação |
+
+---
+
+## 2. Arquitetura do sistema
+
+![Arquitetura do Web Chat](docs/diagramas/arquitetura.png)
+
+O **cliente** é a interface em Next.js, que roda no navegador. Ela fala com o **servidor**
+de duas formas:
+
+- **REST** (`/api/v1`) para as operações de cadastro, consulta, edição e exclusão;
+- **WebSocket/STOMP** (`/ws`) para receber os eventos em tempo real.
+
+O servidor é um **monólito modular em Spring Boot**. Cada módulo segue as mesmas camadas
+do padrão MVC:
+
+| Camada | Papel |
+| ------ | ----- |
+| `controller` | recebe a requisição HTTP, valida a entrada (`@Valid`) e devolve o DTO |
+| `service` | regras de negócio e transações |
+| `repository` | acesso a dados com Spring Data JPA |
+| `entity` | o modelo, mapeado para as tabelas |
+| `dto` | os formatos de entrada e de saída da API |
+
+O **banco** é PostgreSQL em nuvem (Neon). Os arquivos ficam no Google Cloud Storage. Em
+produção, front-end e back-end sobem juntos em um único container no Cloud Run: o
+Spring Boot serve a API e também os arquivos estáticos do front.
+
+O caminho de uma mensagem, do envio à confirmação de leitura, está em
+[docs/diagramas/sequencia-mensagem.png](docs/diagramas/sequencia-mensagem.png).
+
+### Estrutura de diretórios
 
 ```text
 web-chat/
-├── backend/     API REST + WebSocket (Maven), uploads no Google Cloud Storage
-├── frontend/    interface em Next.js
-├── docs/        documentação técnica
-├── deploy/      scripts de deploy no Google Cloud e trava de custo
-├── .github/     deploy automático (GitHub Actions) a cada merge na main
-├── compose.yaml PostgreSQL, fake-gcs-server e a aplicação (profile "app")
-└── Dockerfile   build do front + backend em uma imagem só
+├── backend/                         API REST + WebSocket (Java 17, Spring Boot 3.5, Maven)
+│   └── src/
+│       ├── main/java/br/edu/webchat/
+│       │   ├── auth/                login, cadastro, JWT e configuração do Spring Security
+│       │   ├── user/                usuários, perfil, papéis e foto
+│       │   ├── chat/                conversas, grupos, mensagens, leitura, presença e WebSocket
+│       │   ├── storage/             upload de arquivos para o Google Cloud Storage
+│       │   ├── call/                sinalização das chamadas de voz (WebRTC)
+│       │   ├── game/                partidas, motores dos jogos e ranking
+│       │   └── shared/              erros padronizados, CORS e health check
+│       │       (em cada módulo: controller/ service/ repository/ entity/ dto/)
+│       ├── main/resources/
+│       │   ├── application.yml      configuração lida das variáveis de ambiente
+│       │   └── db/migration/        15 migrations do Flyway (V1 a V15)
+│       └── test/                    testes unitários, de controller e de integração
+├── frontend/                        interface (Next.js 16, React 19, TypeScript, Tailwind)
+│   ├── app/                         páginas: / (redireciona), /login e /chat
+│   ├── components/                  componentes de tela (conversa, grupos, chamadas, jogos)
+│   └── lib/                         cliente REST, cliente STOMP, WebRTC e regras dos jogos solo
+├── docs/
+│   ├── schema.sql                   schema completo do banco
+│   ├── diagramas/                   arquitetura, DER, sequência e deploy
+│   ├── backend/ frontend/           documentação técnica por módulo
+│   └── deploy.md                    deploy no Google Cloud em detalhes
+├── deploy/                          scripts de deploy (gcp.sh, github-actions.sh) e trava de custo
+├── .github/workflows/deploy.yml     testes e deploy automático a cada merge na main
+├── .env.example                     variáveis de ambiente, sem valores reais
+├── compose.yaml                     PostgreSQL e emulador do Cloud Storage para desenvolvimento
+└── Dockerfile                       build do front e do back em uma única imagem
 ```
 
 ---
 
-## Em produção
+## 3. Modelagem do banco de dados
 
-**https://webchat-526263320837.us-central1.run.app**
+![Diagrama entidade-relacionamento](docs/diagramas/der.png)
 
-| Peça | Onde |
-| ---- | ---- |
-| Aplicação (backend + frontend) | Google Cloud Run (`us-central1`) |
-| Banco de dados | PostgreSQL gerenciado no Neon (AWS US East 2) |
-| Arquivos | Google Cloud Storage |
-| Segredos | Google Secret Manager |
-| Publicação | GitHub Actions: cada merge na `main` roda os testes e publica |
+São seis tabelas, todas em `snake_case`: a chave primária é sempre `id` e as estrangeiras
+são `<entidade>_id`. A relação principal do sistema é **chats 1:N messages**: uma conversa
+tem muitas mensagens, e cada mensagem pertence a uma conversa. Usuários e conversas se
+ligam N:N por `chat_participants`.
 
-O servidor desliga quando ninguém está usando, para ficar no nível gratuito: o primeiro
-acesso depois de um tempo parado pode levar até uns 30 segundos. Detalhes em
-[deploy](docs/deploy.md).
+O script completo, com todas as restrições e índices, está em
+[docs/schema.sql](docs/schema.sql).
+
+### Dicionário de dados
+
+**users**: colaboradores.
+
+| Coluna | Tipo | Restrições |
+| ------ | ---- | ---------- |
+| `id` | BIGINT (identity) | PK |
+| `name` | VARCHAR(100) | NOT NULL |
+| `email` | VARCHAR(255) | NOT NULL, UNIQUE (`uk_users_email`) |
+| `password` | VARCHAR(100) | NOT NULL (hash BCrypt) |
+| `status` | VARCHAR(20) | NOT NULL (ONLINE/OFFLINE) |
+| `role` | VARCHAR(20) | NOT NULL, padrão `USER` (USER/ADMIN) |
+| `avatar_url` | VARCHAR(500) | foto de perfil, opcional |
+| `created_at`, `updated_at` | TIMESTAMPTZ | NOT NULL |
+
+**chats**: conversas individuais (`DIRECT`) e grupos (`GROUP`).
+
+| Coluna | Tipo | Restrições |
+| ------ | ---- | ---------- |
+| `id` | BIGINT (identity) | PK |
+| `type` | VARCHAR(20) | NOT NULL, padrão `DIRECT` |
+| `direct_key` | VARCHAR(40) | UNIQUE; só em `DIRECT` (par de ids, ex.: `3:7`) |
+| `name` | VARCHAR(100) | obrigatório em `GROUP`, vazio em `DIRECT` |
+| `owner_id` | BIGINT | FK → `users.id`; dono, obrigatório em `GROUP` |
+| `avatar_url` | VARCHAR(500) | foto, só em `GROUP` |
+| `created_at`, `updated_at` | TIMESTAMPTZ | NOT NULL |
+
+CHECK `ck_chats_type`: um `DIRECT` tem `direct_key` e não tem nome nem dono; um `GROUP` tem
+nome e dono e não tem `direct_key`.
+
+**messages**: mensagens de uma conversa.
+
+| Coluna | Tipo | Restrições |
+| ------ | ---- | ---------- |
+| `id` | BIGINT (identity) | PK |
+| `chat_id` | BIGINT | NOT NULL, FK → `chats.id` ON DELETE CASCADE |
+| `sender_id` | BIGINT | NOT NULL, FK → `users.id` |
+| `content` | VARCHAR(2000) | NOT NULL; não pode ser vazio enquanto a mensagem existir |
+| `created_at` | TIMESTAMPTZ | NOT NULL |
+| `edited_at` | TIMESTAMPTZ | preenchido na edição |
+| `deleted_at` | TIMESTAMPTZ | preenchido na exclusão pelo autor |
+
+**chat_participants**: quem participa de cada conversa (N:N entre `users` e `chats`).
+
+| Coluna | Tipo | Restrições |
+| ------ | ---- | ---------- |
+| `chat_id` | BIGINT | PK (composta), FK → `chats.id` ON DELETE CASCADE |
+| `user_id` | BIGINT | PK (composta), FK → `users.id` |
+| `last_read_message_id` | BIGINT | FK → `messages.id` ON DELETE SET NULL; última mensagem lida |
+| `joined_at` | TIMESTAMPTZ | NOT NULL |
+
+**games**: partidas entre dois colaboradores.
+
+| Coluna | Tipo | Restrições |
+| ------ | ---- | ---------- |
+| `id` | BIGINT (identity) | PK |
+| `type` | VARCHAR(30) | NOT NULL (TIC_TAC_TOE, CHECKERS, CHESS) |
+| `status` | VARCHAR(20) | NOT NULL; CHECK: INVITED, IN_PROGRESS ou FINISHED |
+| `result` | VARCHAR(20) | obrigatório só quando `FINISHED` |
+| `chat_id` | BIGINT | FK → `chats.id` ON DELETE SET NULL (conversa de onde saiu o desafio) |
+| `challenger_id`, `opponent_id` | BIGINT | NOT NULL, FK → `users.id`; CHECK: os dois precisam ser diferentes |
+| `winner_id`, `draw_offered_by` | BIGINT | FK → `users.id` |
+| `state` | TEXT | NOT NULL (tabuleiro em JSON) |
+| `version` | BIGINT | NOT NULL, padrão 0 (controle de concorrência) |
+| `time_control_ms`, `challenger_time_ms`, `opponent_time_ms` | BIGINT | relógio; `time_control_ms` > 0 |
+| `turn_started_at`, `turn_deadline_at` | TIMESTAMPTZ | controle do tempo da vez |
+| `created_at`, `updated_at` | TIMESTAMPTZ | NOT NULL |
+| `finished_at` | TIMESTAMPTZ | fim da partida |
+
+**solo_results**: tempos dos jogos solo.
+
+| Coluna | Tipo | Restrições |
+| ------ | ---- | ---------- |
+| `id` | BIGINT (identity) | PK |
+| `user_id` | BIGINT | NOT NULL, FK → `users.id` |
+| `game` | VARCHAR(30) | NOT NULL (MINESWEEPER, SOLITAIRE) |
+| `mode` | VARCHAR(20) | NOT NULL (dificuldade) |
+| `duration_ms` | BIGINT | NOT NULL, CHECK > 0 |
+| `moves` | INTEGER | CHECK >= 0, opcional |
+| `created_at` | TIMESTAMPTZ | NOT NULL |
 
 ---
 
-## Requisitos
+## 4. Rotas e endpoints
 
-- Java 17
-- Node.js 20+
-- Docker e Docker Compose
+Base: `/api/v1`. Corpo e resposta em JSON. Nas rotas que exigem autenticação, o token vai
+no cabeçalho `Authorization: Bearer <token>`. Sem token, a resposta é `401`; sem
+permissão, `403`. Os erros seguem um formato único:
+`{ timestamp, status, error, message, path, fields }`.
 
-O Maven não precisa estar instalado: o wrapper (`mvnw`) acompanha o projeto em `backend/`.
+**Autenticação e usuários**
+
+| Método | Rota | Parâmetros | Autenticação | Resposta |
+| ------ | ---- | ---------- | ------------ | -------- |
+| GET | `/health` | — | não | `200` `{ "status": "UP" }` |
+| POST | `/auth/register` | corpo: `name` (2–100), `email`, `password` (6–100) | não | `201` usuário criado; `409` e-mail já usado |
+| POST | `/auth/login` | corpo: `email`, `password` | não | `200` `{ token, tokenType, expiresIn }`; `401` credenciais inválidas |
+| GET | `/users` | — | sim | `200` lista de usuários |
+| GET | `/users/me` | — | sim | `200` usuário logado |
+| PUT | `/users/me` | corpo: `name` | sim | `200` usuário atualizado |
+| POST | `/users/me/avatar` | multipart: `file` (imagem) | sim | `200` usuário com a nova foto |
+| GET | `/users/{id}` | caminho: `id` | sim | `200` usuário; `404` |
+| PUT | `/users/{id}` | caminho: `id`; corpo: `name` | sim, ADMIN | `200` usuário atualizado |
+| PATCH | `/users/{id}/role` | caminho: `id`; corpo: `role` (USER/ADMIN) | sim, ADMIN | `200` usuário atualizado |
+
+**Conversas e grupos**
+
+| Método | Rota | Parâmetros | Autenticação | Resposta |
+| ------ | ---- | ---------- | ------------ | -------- |
+| GET | `/chats` | consulta: `search` (opcional) | sim | `200` conversas do usuário |
+| POST | `/chats` | corpo: `participantId` | sim | `201` conversa criada; `200` se já existia |
+| POST | `/chats/groups` | corpo: `name` (até 100), `participantIds` (1–49) | sim | `201` grupo criado |
+| GET | `/chats/{chatId}` | caminho: `chatId` | sim, participante | `200` conversa; `403`; `404` |
+| PATCH | `/chats/{chatId}` | caminho: `chatId`; corpo: `name` | sim, dono | `200` grupo renomeado |
+| DELETE | `/chats/{chatId}` | caminho: `chatId` | sim, dono | `204` grupo excluído com as mensagens |
+| POST | `/chats/{chatId}/avatar` | caminho: `chatId`; multipart: `file` | sim, dono | `200` grupo com a nova foto |
+| POST | `/chats/{chatId}/participants` | caminho: `chatId`; corpo: `userId` | sim, dono | `200` grupo; `409` já participa |
+| DELETE | `/chats/{chatId}/participants/{participantId}` | caminho: `chatId`, `participantId` | sim, dono | `200` grupo sem o participante |
+| DELETE | `/chats/{chatId}/participants/me` | caminho: `chatId` | sim, participante | `204` saiu do grupo |
+
+**Mensagens**
+
+| Método | Rota | Parâmetros | Autenticação | Resposta |
+| ------ | ---- | ---------- | ------------ | -------- |
+| GET | `/chats/{chatId}/messages` | consulta: `before` (id, opcional), `size` (1–100, padrão 50) | sim, participante | `200` `{ messages, hasMore, nextBefore }` |
+| GET | `/chats/{chatId}/messages/shared` | caminho: `chatId` | sim, participante | `200` mensagens com arquivos e links |
+| POST | `/chats/{chatId}/messages` | corpo: `content` (até 2000) | sim, participante | `201` mensagem criada |
+| PATCH | `/chats/{chatId}/messages/{messageId}` | corpo: `content` | sim, autor | `200` mensagem editada |
+| DELETE | `/chats/{chatId}/messages/{messageId}` | caminho: `chatId`, `messageId` | sim, autor | `200` mensagem marcada como excluída |
+| PATCH | `/chats/{chatId}/messages/read` | caminho: `chatId` | sim, participante | `200` marcador de leitura |
+
+**Arquivos e chamadas**
+
+| Método | Rota | Parâmetros | Autenticação | Resposta |
+| ------ | ---- | ---------- | ------------ | -------- |
+| POST | `/files/upload` | multipart: `file` (até 10 MB) | sim | `200` `{ url }` |
+| GET | `/calls/ice-servers` | — | sim | `200` lista de servidores STUN/TURN |
+
+**Jogos**
+
+| Método | Rota | Parâmetros | Autenticação | Resposta |
+| ------ | ---- | ---------- | ------------ | -------- |
+| GET | `/games` | — | sim | `200` partidas do usuário |
+| POST | `/games` | corpo: `type`, `opponentId`, `chatId` (opcional), `timeControlMinutes` (3, 5 ou 10) | sim | `201` desafio criado |
+| GET | `/games/{gameId}` | caminho: `gameId` | sim, jogador | `200` partida |
+| POST | `/games/{gameId}/accept` · `/decline` · `/cancel` | caminho: `gameId` | sim, jogador | `200` partida atualizada |
+| POST | `/games/{gameId}/moves` | corpo: a jogada, no formato de cada jogo | sim, jogador da vez | `200` partida; `400` jogada inválida |
+| POST | `/games/{gameId}/resign` | caminho: `gameId` | sim, jogador | `200` partida encerrada |
+| POST | `/games/{gameId}/draw` · `/draw/accept` · `/draw/decline` | caminho: `gameId` | sim, jogador | `200` partida atualizada |
+| GET | `/games/solo/{game}/ranking` | caminho: `game`; consulta: `mode` | sim | `200` ranking |
+| POST | `/games/solo/{game}/results` | corpo: `mode`, `durationMs`, `moves` (opcional) | sim | `201` resultado registrado |
+
+O WebSocket (`/ws`, com o mesmo token) entrega mensagens, leitura, presença, eventos de
+grupo, partidas e chamadas. Os destinos estão em
+[docs/backend/modules/chat.md](docs/backend/modules/chat.md#websocket).
 
 ---
 
-## Rodando localmente
+## 5. Guia de implantação (deploy)
 
-### 1. Banco e Storage (GCS Emulator)
+A aplicação publicada roda no **Google Cloud Run**, com banco **PostgreSQL no Neon** e
+arquivos no **Google Cloud Storage**. O passo a passo completo, com custos e travas, está
+em [docs/deploy.md](docs/deploy.md).
 
-```bash
-docker compose up -d
-```
+### 5.1 Variáveis de ambiente
 
-Sobe um PostgreSQL 16 em `localhost:5432` e um emulador do Google Cloud Storage
-(`fake-gcs-server`) em `localhost:4443`, onde ficam as fotos, os vídeos, os documentos e as
-fotos de perfil. Para parar, `docker compose down`.
-
-### 2. Backend
+Todas estão descritas em [`.env.example`](.env.example), sem valores reais:
 
 ```bash
-cd backend
-./mvnw spring-boot:run -Dspring-boot.run.profiles=dev     # Windows: mvnw.cmd
+cp .env.example .env    # e preencha
 ```
 
-A API sobe em `http://localhost:8080`. O perfil `dev` traz valores descartáveis de
-`JWT_SECRET` e um administrador inicial (`admin@webchat.local` / `admin123`), então nenhuma
-variável de ambiente é necessária para desenvolver. Fora do `dev`, `JWT_SECRET` é
-obrigatória — ver [configuração](docs/backend/architecture.md#configuração).
+| Variável | Para quê |
+| -------- | -------- |
+| `SPRING_DATASOURCE_URL` (ou `DB_HOST`, `DB_PORT`, `DB_NAME`), `DB_USER`, `DB_PASSWORD` | conexão com o PostgreSQL |
+| `JWT_SECRET` | chave de assinatura dos tokens, com pelo menos 32 caracteres |
+| `GCS_HOST`, `GCS_PUBLICURL`, `GCS_BUCKET`, `GCS_PROJECTID`, `GCS_INITBUCKET` | Cloud Storage |
+| `WS_ALLOWED_ORIGINS`, `CORS_ALLOWED_ORIGINS` | a URL pública da aplicação |
+| `ICE_SERVERS` | servidores STUN/TURN das chamadas (opcional) |
+| `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | administrador inicial (opcional) |
 
-### 3. Frontend
+Em produção, os valores sensíveis (`DB_PASSWORD`, `JWT_SECRET`, `ICE_SERVERS`) ficam no
+Google Secret Manager, nunca no repositório.
+
+### 5.2 Banco de dados
+
+1. Crie um banco PostgreSQL em nuvem. Neste projeto: Neon, plano gratuito. Copie a string de
+   conexão, por exemplo `postgresql://usuario:senha@host/neondb?sslmode=require`.
+2. Crie as tabelas, de uma das duas formas:
+   - **automática (recomendada):** ao subir, a aplicação roda as 15 migrations do Flyway e
+     cria todo o schema;
+   - **manual, pelo script:**
+
+     ```bash
+     psql "postgresql://usuario:senha@host/neondb?sslmode=require" -f docs/schema.sql
+     ```
+
+     Depois, suba a aplicação uma vez com `SPRING_FLYWAY_BASELINE_VERSION=15` para o Flyway
+     registrar o banco como já atualizado.
+
+### 5.3 Subir a aplicação
+
+**Google Cloud (como está publicado).** Com o `gcloud` instalado e logado, rode uma vez:
 
 ```bash
-cd frontend
-npm install
-npm run dev
+PROJECT_ID=<projeto> DATABASE_URL_FILE=~/neon-url.txt ./deploy/gcp.sh
 ```
 
-A interface sobe em `http://localhost:3000`. Como o front e a API ficam em portas
-diferentes em desenvolvimento, crie `frontend/.env.development` com:
+O script ativa as APIs, cria o bucket, guarda os segredos no Secret Manager, gera a imagem
+pelo `Dockerfile` e publica no Cloud Run, que já responde por HTTPS. No fim, ele mostra a
+URL pública.
+
+**Deploy automático.** Depois do primeiro deploy, cada merge na `main` dispara o
+[workflow](.github/workflows/deploy.yml): roda os testes do back-end, faz o build do
+front-end, publica a nova versão e confere o `/api/v1/health`. Ele é configurado uma vez
+com `./deploy/github-actions.sh`.
+
+**Qualquer servidor com Docker.**
 
 ```bash
-NEXT_PUBLIC_API_URL=http://localhost:8080/api/v1
+docker build -t webchat .
+docker run -p 8080:8080 --env-file .env webchat
 ```
 
-Para testar uma conversa, abra duas janelas (uma anônima, já que o token fica no
-`localStorage`) e entre com usuários diferentes. Para testar uma **chamada de voz**, use
-`localhost:8080` numa janela e `127.0.0.1:8080` na outra: o navegador só libera o microfone
-em `localhost` ou HTTPS, e as duas origens guardam tokens separados. Use fone de ouvido.
+### 5.4 Rodando localmente
 
----
-
-## Tudo em containers
-
-Backend e frontend também rodam em container — a imagem constrói o front e empacota tudo em
-um jar só:
+Requisitos: Java 17, Node.js 20+ e Docker. O Maven não precisa estar instalado: o wrapper
+(`mvnw`) acompanha o projeto.
 
 ```bash
-docker compose --profile app up -d --build     # http://localhost:8080
-docker compose --profile app logs -f app
-docker compose --profile app down
+docker compose up -d                                        # PostgreSQL 16 e emulador do Cloud Storage
+cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev   # API em http://localhost:8080
+cd frontend && cp .env.example .env.development && npm install && npm run dev   # http://localhost:3000
 ```
 
-Os valores de `JWT_SECRET`, `ADMIN_EMAIL` e `ADMIN_PASSWORD` no `compose.yaml` são
-descartáveis e servem apenas para desenvolvimento local; em qualquer outro ambiente,
-informe-os por variável de ambiente.
+O perfil `dev` traz um `JWT_SECRET` descartável e cria o administrador inicial
+`admin@webchat.local` / `admin123`, só para desenvolvimento. Para rodar tudo em container:
+`docker compose --profile app up -d --build`, em http://localhost:8080.
 
 ---
 
@@ -128,31 +406,20 @@ cd backend
 ./mvnw test
 ```
 
-São 277 testes. Rodam em H2 na memória (perfil `test`), sem exigir Docker nem o emulador do
-Cloud Storage. Os mesmos testes rodam no GitHub Actions antes de cada publicação.
+São 282 testes: unitários, de controller (`@WebMvcTest`) e de integração com a aplicação
+inteira, inclusive pelo WebSocket. Eles rodam em H2 na memória, sem Docker, e também no
+GitHub Actions antes de cada publicação.
 
 ---
 
-## Documentação
-
-A documentação técnica fica em [docs/](docs/README.md):
+## Documentação técnica
 
 | | |
 | --- | --- |
 | [Arquitetura do backend](docs/backend/architecture.md) | stack, módulos, camadas, convenções, configuração e testes |
-| [Módulos do backend](docs/backend/modules/) | [shared](docs/backend/modules/shared.md), [user](docs/backend/modules/user.md), [auth](docs/backend/modules/auth.md), [chat](docs/backend/modules/chat.md), [storage](docs/backend/modules/storage.md), [call](docs/backend/modules/call.md), [game](docs/backend/modules/game.md) — inclui a referência da API REST e do WebSocket |
+| [Módulos do backend](docs/backend/modules/) | [shared](docs/backend/modules/shared.md), [user](docs/backend/modules/user.md), [auth](docs/backend/modules/auth.md), [chat](docs/backend/modules/chat.md), [storage](docs/backend/modules/storage.md), [call](docs/backend/modules/call.md), [game](docs/backend/modules/game.md), com a referência da API REST e do WebSocket |
 | [Arquitetura do frontend](docs/frontend/architecture.md) | stack, comunicação com a API, tempo real e build |
 | [Módulos do frontend](docs/frontend/modules/) | [páginas](docs/frontend/modules/pages.md), [componentes](docs/frontend/modules/components.md), [lib](docs/frontend/modules/libs.md) |
-| [Deploy no Google Cloud](docs/deploy.md) | Cloud Run, banco no Neon e Cloud Storage; script `deploy/gcp.sh`, deploy automático pela `main` e trava de custo |
-| [Próximos passos](docs/roadmap.md) | o que está pendente e planejado: chamadas em grupo, jogos, arquivos, qualidade e produção |
-
----
-
-## Integrantes
-
-- Alexandre Rodrigues de Oliveira
-- Leonardo Martins Guimarães Elias
-- Renê Sant'Anna de Lima
-- Sávio Mariguela Decaro
-
-Programação para Web II — Universidade de Ribeirão Preto.
+| [Deploy no Google Cloud](docs/deploy.md) | Cloud Run, Neon e Cloud Storage; script `deploy/gcp.sh`, deploy automático e trava de custo |
+| [Schema do banco](docs/schema.sql) e [diagramas](docs/diagramas/) | o script SQL e os diagramas de arquitetura, DER, sequência e deploy |
+| [Próximos passos](docs/roadmap.md) | funcionalidades planejadas |

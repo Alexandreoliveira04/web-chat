@@ -26,7 +26,10 @@ import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -147,6 +150,24 @@ class ChatControllerTest {
 		mockMvc.perform(get("/api/v1/chats/99").principal(LOGADO))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.path").value("/api/v1/chats/99"));
+	}
+
+	@Test
+	void deleteDeveExcluirOGrupoERetornar204() throws Exception {
+		mockMvc.perform(delete("/api/v1/chats/20").principal(LOGADO))
+				.andExpect(status().isNoContent());
+
+		verify(chatService).deleteGroup(20L, EMAIL);
+	}
+
+	@Test
+	void deleteDeGrupoAlheioDeveRetornar403() throws Exception {
+		doThrow(new ForbiddenException("Somente quem criou o grupo pode administra-lo"))
+				.when(chatService).deleteGroup(20L, EMAIL);
+
+		mockMvc.perform(delete("/api/v1/chats/20").principal(LOGADO))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.status").value(403));
 	}
 
 	private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder criarConversa(String body) {

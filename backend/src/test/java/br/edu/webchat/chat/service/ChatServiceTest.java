@@ -267,6 +267,46 @@ class ChatServiceTest {
 		verifyNoInteractions(fileStorageService);
 	}
 
+	// ---------- exclusao do grupo ----------
+
+	@Test
+	void donoExcluiOGrupoEAvisaTodosOsParticipantes() {
+		Chat grupo = Chat.group("Turma", alexandre);
+		grupo.addParticipant(maria);
+		grupo.addParticipant(joao);
+		ReflectionTestUtils.setField(grupo, "id", 20L);
+		when(userRepository.findByEmail("alexandre@email.com")).thenReturn(Optional.of(alexandre));
+		when(chatRepository.findWithParticipantsById(20L)).thenReturn(Optional.of(grupo));
+
+		chatService.deleteGroup(20L, "alexandre@email.com");
+
+		verify(chatRepository).delete(grupo);
+		ArgumentCaptor<ChatChangedEvent> evento = ArgumentCaptor.forClass(ChatChangedEvent.class);
+		verify(events).publishEvent(evento.capture());
+		assertThat(evento.getValue().event().event()).isEqualTo(ChatEventResponse.ChatEventType.REMOVED);
+		assertThat(evento.getValue().event().chatId()).isEqualTo(20L);
+		assertThat(evento.getValue().recipientEmails())
+				.containsExactly("alexandre@email.com", "joao@email.com", "maria@email.com");
+	}
+
+	@Test
+	void grupoSoEExcluidoPeloDonoEConversaIndividualNao() {
+		Chat grupo = Chat.group("Turma", alexandre);
+		grupo.addParticipant(maria);
+		when(userRepository.findByEmail("maria@email.com")).thenReturn(Optional.of(maria));
+		when(chatRepository.findWithParticipantsById(20L)).thenReturn(Optional.of(grupo));
+
+		assertThatThrownBy(() -> chatService.deleteGroup(20L, "maria@email.com"))
+				.isInstanceOf(ForbiddenException.class);
+
+		when(chatRepository.findWithParticipantsById(10L)).thenReturn(Optional.of(chat(10L, alexandre, maria)));
+		assertThatThrownBy(() -> chatService.deleteGroup(10L, "maria@email.com"))
+				.isInstanceOf(BadRequestException.class);
+
+		verify(chatRepository, never()).delete(any(Chat.class));
+		verifyNoInteractions(events);
+	}
+
 	private static MessageRepository.UnreadCount naoLidas(Long chatId, Long total) {
 		return new MessageRepository.UnreadCount() {
 			@Override

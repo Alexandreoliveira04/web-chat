@@ -469,6 +469,14 @@ export default function ChatPage() {
     }
   }
 
+  /** Tira o grupo da tela depois de sair dele ou exclui-lo. */
+  function fecharGrupo(chatId: number) {
+    setChats((atual) => atual.filter((chat) => chat.id !== chatId));
+    setActiveChatId(null);
+    setMessages([]);
+    setMostrarParticipantes(false);
+  }
+
   async function executar(acao: () => Promise<unknown>) {
     try {
       await acao();
@@ -723,12 +731,10 @@ export default function ChatPage() {
             executar(() => chatsApi.removeParticipant(activeChat.id, userId)).then(() => recarregarConversa(activeChat.id))
           }
           onLeave={() =>
-            executar(() => chatsApi.leave(activeChat.id)).then(() => {
-              setChats((atual) => atual.filter((chat) => chat.id !== activeChat.id));
-              setActiveChatId(null);
-              setMessages([]);
-              setMostrarParticipantes(false);
-            })
+            executar(() => chatsApi.leave(activeChat.id)).then(() => fecharGrupo(activeChat.id))
+          }
+          onDelete={() =>
+            executar(() => chatsApi.remove(activeChat.id)).then(() => fecharGrupo(activeChat.id))
           }
         />
       )}

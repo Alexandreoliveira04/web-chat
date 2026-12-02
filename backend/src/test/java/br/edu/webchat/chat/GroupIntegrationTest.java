@@ -204,6 +204,28 @@ class GroupIntegrationTest {
 	}
 
 	@Test
+	void donoExcluiOGrupoComAsMensagensEOsOutrosNaoPodem() throws Exception {
+		Long grupo = criarGrupo(ANA, "Projeto", brunoId, carlaId);
+		mockMvc.perform(enviar(BRUNO, grupo, "oi, pessoal")).andExpect(status().isCreated());
+
+		mockMvc.perform(delete("/api/v1/chats/" + grupo).header("Authorization", bearer(BRUNO)))
+				.andExpect(status().isForbidden());
+		mockMvc.perform(delete("/api/v1/chats/" + grupo).header("Authorization", bearer(DAVI)))
+				.andExpect(status().isForbidden());
+
+		mockMvc.perform(delete("/api/v1/chats/" + grupo).header("Authorization", bearer(ANA)))
+				.andExpect(status().isNoContent());
+
+		assertThat(chatRepository.findById(grupo)).isEmpty();
+		assertThat(messageRepository.count()).isZero();
+		mockMvc.perform(get("/api/v1/chats").header("Authorization", bearer(CARLA)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.length()").value(0));
+		mockMvc.perform(delete("/api/v1/chats/" + grupo).header("Authorization", bearer(ANA)))
+				.andExpect(status().isNotFound());
+	}
+
+	@Test
 	void operacoesDeGrupoNaoValemParaConversaIndividual() throws Exception {
 		String body = mockMvc.perform(post("/api/v1/chats")
 						.header("Authorization", bearer(ANA))
@@ -213,6 +235,8 @@ class GroupIntegrationTest {
 		Long individual = objectMapper.readTree(body).get("id").asLong();
 
 		mockMvc.perform(renomear(ANA, individual, "Nao pode")).andExpect(status().isBadRequest());
+		mockMvc.perform(delete("/api/v1/chats/" + individual).header("Authorization", bearer(ANA)))
+				.andExpect(status().isBadRequest());
 		mockMvc.perform(adicionar(ANA, individual, carlaId)).andExpect(status().isBadRequest());
 		mockMvc.perform(delete("/api/v1/chats/" + individual + "/participants/me").header("Authorization", bearer(ANA)))
 				.andExpect(status().isBadRequest());

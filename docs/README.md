@@ -16,6 +16,17 @@ API REST + WebSocket em Java 17 e Spring Boot, organizada como monólito modular
   - [call](backend/modules/call.md) — chamadas de voz individuais (sinalização WebRTC)
   - [game](backend/modules/game.md) — jogo da velha, damas e xadrez entre colaboradores, com o servidor como autoridade; ranking do campo minado e da paciência
 
+## Banco de dados
+
+- [schema.sql](schema.sql) — schema completo (PostgreSQL), equivalente às 15 migrations do Flyway
+- [DER](diagramas/der.png) — diagrama entidade-relacionamento
+
+## Diagramas
+
+- [Arquitetura](diagramas/arquitetura.png) — cliente, servidor, banco e serviços em nuvem
+- [Sequência de uma mensagem](diagramas/sequencia-mensagem.png) — envio, entrega e confirmação de leitura
+- [Deploy](diagramas/deploy.png) — pipeline de entrega, produção e trava de custo
+
 ## Frontend
 
 Interface em Next.js 16 + TypeScript, publicada como export estático e servida pelo backend.
