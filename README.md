@@ -24,6 +24,7 @@ Chat interno entre colaboradores, em tempo real.
 [3. Banco de dados](#3-modelagem-do-banco-de-dados) ·
 [4. Rotas](#4-rotas-e-endpoints) ·
 [5. Implantação](#5-guia-de-implantação-deploy) ·
+[6. Evidências](#6-evidências-de-funcionamento) ·
 [Testes](#testes) · [Documentação técnica](#documentação-técnica)
 
 ---
@@ -135,6 +136,7 @@ web-chat/
 ├── docs/
 │   ├── schema.sql                   schema completo do banco
 │   ├── diagramas/                   arquitetura, DER, sequência e deploy
+│   ├── evidencias/                  capturas da aplicação publicada
 │   ├── backend/ frontend/           documentação técnica por módulo
 │   └── deploy.md                    deploy no Google Cloud em detalhes
 ├── deploy/                          scripts de deploy (gcp.sh, github-actions.sh) e trava de custo
@@ -396,6 +398,21 @@ cd frontend && cp .env.example .env.development && npm install && npm run dev   
 O perfil `dev` traz um `JWT_SECRET` descartável e cria o administrador inicial
 `admin@webchat.local` / `admin123`, só para desenvolvimento. Para rodar tudo em container:
 `docker compose --profile app up -d --build`, em http://localhost:8080.
+
+---
+
+## 6. Evidências de funcionamento
+
+Capturas feitas na aplicação publicada
+(https://webchat-526263320837.us-central1.run.app), com o banco no Neon. Os e-mails de outros usuários aparecem desfocados.
+
+| | |
+| --- | --- |
+| **Cadastro de usuário** ![Cadastro](docs/evidencias/01-cadastro.png) | **Login** ![Login](docs/evidencias/02-login.png) |
+| **Listagem de conversas e colaboradores** ![Listagem](docs/evidencias/03-listagem.png) | **Cadastro de grupo** ![Novo grupo](docs/evidencias/04-cadastro-grupo.png) |
+| **Envio de mensagens** ![Mensagens](docs/evidencias/05-mensagens.png) | **Edição de mensagem** ![Edição](docs/evidencias/06-edicao-mensagem.png) |
+| **Edição do grupo** ![Edição do grupo](docs/evidencias/07-edicao-grupo.png) | **Exclusão de mensagem** ![Exclusão de mensagem](docs/evidencias/08-exclusao-mensagem.png) |
+| **Exclusão do grupo** ![Exclusão do grupo](docs/evidencias/09-exclusao-grupo.png) | **Grupo removido da lista** ![Depois da exclusão](docs/evidencias/10-apos-exclusao.png) |
 
 ---
 

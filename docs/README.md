@@ -27,6 +27,10 @@ API REST + WebSocket em Java 17 e Spring Boot, organizada como monólito modular
 - [Sequência de uma mensagem](diagramas/sequencia-mensagem.png) — envio, entrega e confirmação de leitura
 - [Deploy](diagramas/deploy.png) — pipeline de entrega, produção e trava de custo
 
+## Evidências
+
+- [Capturas da aplicação publicada](evidencias/): cadastro, login, listagem, cadastro, edição e exclusão
+
 ## Frontend
 
 Interface em Next.js 16 + TypeScript, publicada como export estático e servida pelo backend.
