@@ -129,6 +129,7 @@ export const chatsApi = {
     request<Chat>(`/chats/${chatId}/participants`, { method: 'POST', body: body({ userId }) }),
   removeParticipant: (chatId: number, userId: number) =>
     request<Chat>(`/chats/${chatId}/participants/${userId}`, { method: 'DELETE' }),
+  remove: (chatId: number) => request<void>(`/chats/${chatId}`, { method: 'DELETE' }),
   leave: (chatId: number) => request<void>(`/chats/${chatId}/participants/me`, { method: 'DELETE' }),
 };
 

@@ -142,6 +142,7 @@ participante como arquivar ou silenciar (fora do escopo),
 | `POST` | `/api/v1/chats/groups` | `201` + `Location` | `400`, `404` |
 | `GET` | `/api/v1/chats/{chatId}` | `200` | `403`, `404` |
 | `PATCH` | `/api/v1/chats/{chatId}` | `200` | `400`, `403`, `404` |
+| `DELETE` | `/api/v1/chats/{chatId}` | `204` | `400`, `403`, `404` |
 | `POST` | `/api/v1/chats/{chatId}/avatar` | `200` | `400`, `403`, `404` |
 | `POST` | `/api/v1/chats/{chatId}/participants` | `200` | `400`, `403`, `404`, `409` |
 | `DELETE` | `/api/v1/chats/{chatId}/participants/{userId}` | `200` | `400`, `403`, `404` |
@@ -207,6 +208,7 @@ Resposta `201` com o mesmo `ChatResponse`, agora com `type: "GROUP"`, `name` e `
 | Adicionar participante | `POST /chats/{id}/participants` com `{ "userId": 4 }` | só o dono |
 | Remover participante | `DELETE /chats/{id}/participants/{userId}` | só o dono |
 | Sair | `DELETE /chats/{id}/participants/me` | qualquer participante |
+| Excluir o grupo | `DELETE /chats/{id}` | só o dono |
 
 Regras:
 
@@ -221,6 +223,9 @@ Regras:
 - ao sair, quem for removido perde o acesso ao histórico (403 nas próximas chamadas);
 - **se o dono sai, a posse passa ao participante mais antigo** (menor id); se o último
   participante sai, a conversa e suas mensagens são apagadas;
+- **excluir o grupo** apaga a conversa, os participantes e as mensagens (`ON DELETE CASCADE`
+  no banco); todos os participantes recebem `REMOVED` em `/user/queue/chats` e o grupo some
+  da lista. Conversa individual não pode ser excluída (400);
 - mensagens, histórico, leitura e tempo real funcionam igual aos da conversa individual —
   inclusive o `unreadCount`, que é por participante.
 
@@ -489,17 +494,17 @@ reconexão — está em [frontend/arquitetura](../../frontend/architecture.md).
 
 | Classe | Tipo | Cobre |
 | ------ | ---- | ----- |
-| `ChatServiceTest` | unitário (Mockito) | foto do grupo só pelo dono, só em grupo e com evento `UPDATED`; criar, reaproveitar, chave em qualquer ordem, corrida, consigo mesmo (400), participante inexistente (404), listar com `lastMessage`/`unreadCount` em lote, lista vazia não consulta mensagens, consultar, não participante (403) |
+| `ChatServiceTest` | unitário (Mockito) | exclusão do grupo só pelo dono, só em grupo e com `REMOVED` para todos; foto do grupo só pelo dono, só em grupo e com evento `UPDATED`; criar, reaproveitar, chave em qualquer ordem, corrida, consigo mesmo (400), participante inexistente (404), listar com `lastMessage`/`unreadCount` em lote, lista vazia não consulta mensagens, consultar, não participante (403) |
 | `MessageServiceTest` | unitário (Mockito) | remetente = autenticado, `strip` do conteúdo, envio atualiza a conversa, 403/404, histórico em ordem cronológica, busca de `size + 1`, `hasMore`/`nextBefore`, marcar como lida, eventos publicados para os dois participantes, nenhum evento em envio recusado ou leitura sem pendências, conteúdo compartilhado só para participante e com limite |
 | `StompAuthInterceptorTest` | unitário | `CONNECT` com token válido autentica; sem token, token inválido, sem `Bearer` ou usuário removido é recusado; `SUBSCRIBE` e `SEND` só nos destinos permitidos e com sessão autenticada |
 | `PresenceServiceTest` | unitário (Mockito) | primeira sessão → `ONLINE`; segunda aba não repete; fechar uma aba não deixa `OFFLINE`; desconexão repetida/desconhecida ignorada; reset na inicialização |
-| `ChatControllerTest` | `@WebMvcTest` | 201 + `Location` × 200, validação, 400/403/404, formato com `lastMessage` e `unreadCount` |
+| `ChatControllerTest` | `@WebMvcTest` | 201 + `Location` × 200, validação, 400/403/404, exclusão do grupo (204 e 403), formato com `lastMessage` e `unreadCount` |
 | `MessageControllerTest` | `@WebMvcTest` | 201, conteúdo em branco/longo (400), 403, `size` padrão 50, `size`/`before` inválidos (400 com `fields`), `PATCH read` |
 | `ChatRepositoryTest` | `@DataJpaTest` (H2) | persistência e `direct_key`, busca por chave, `UNIQUE`, listagem e ordenação |
 | `MessageRepositoryTest` | `@DataJpaTest` (H2) | persistência, histórico por cursor, última mensagem por conversa, não lidas só dos outros, marcador de um participante não afeta o outro, conteúdo compartilhado só com URL, não apagado e da própria conversa |
 | `ChatIntegrationTest` | `@SpringBootTest` | cadeia real das conversas: 401, criar → reaproveitar → listar, 403, 404, 400 |
 | `EditAndDeleteMessageIntegrationTest` | `@SpringBootTest` | editar marca `editedAt` e chega aos outros, apagar esvazia o conteúdo e mantém a linha, apagar é idempotente, editar apagada é 409, só o autor edita/apaga (403), mensagem de outra conversa é 404, validação do conteúdo, mensagem apagada segue como última da conversa |
-| `GroupIntegrationTest` | `@SpringBootTest` | criar grupo (dono incluído, visível para todos e 403 para quem está fora), leitura independente por participante e ✓✓ só quando todos leem, administração restrita ao dono, 409 ao repetir participante, dono não é removido, sair transfere a posse, grupo vazio é apagado com as mensagens, operações de grupo recusadas em conversa individual, validações |
+| `GroupIntegrationTest` | `@SpringBootTest` | criar grupo (dono incluído, visível para todos e 403 para quem está fora), leitura independente por participante e ✓✓ só quando todos leem, administração restrita ao dono, 409 ao repetir participante, dono não é removido, sair transfere a posse, grupo vazio é apagado com as mensagens, dono exclui o grupo com as mensagens (403 para os outros, 404 depois), operações de grupo recusadas em conversa individual, validações |
 | `MessageIntegrationTest` | `@SpringBootTest` | cadeia real: 401, fluxo envio → listagem com não lidas → histórico → leitura → ✓✓, leitura de um participante não zera a do outro, cursor sem repetição com mensagem nova no meio, conversa sobe na lista, 403 nos 3 endpoints, 400/404 |
 | `RealtimeIntegrationTest` | `@SpringBootTest(RANDOM_PORT)` + cliente STOMP real | conexão sem token/inválida recusada; `POST` REST entrega aos dois participantes e não a terceiros; envio por STOMP persiste e entrega; erro 403/400 só para quem enviou e nada é gravado; recibo de leitura; presença `ONLINE`/`OFFLINE` e status no banco; cadastro novo e troca de nome chegam aos conectados |
 

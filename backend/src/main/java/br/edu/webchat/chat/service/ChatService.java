@@ -193,6 +193,21 @@ public class ChatService {
 		publish(ChatEventType.UPDATED, chat, chat.users());
 	}
 
+	/**
+	 * Exclui o grupo inteiro: so o dono pode. As mensagens saem junto pelo ON DELETE CASCADE
+	 * do banco, e todos os participantes recebem REMOVED para tirar o grupo da lista.
+	 */
+	@Transactional
+	public void deleteGroup(Long chatId, String authenticatedEmail) {
+		User me = findAuthenticatedUser(authenticatedEmail);
+		Chat chat = findOwnedGroup(chatId, me);
+		List<User> members = chat.users();
+
+		chatRepository.delete(chat);
+
+		publish(ChatEventType.REMOVED, chat, members);
+	}
+
 	@Transactional(readOnly = true)
 	public List<ChatResponse> findMyChats(String authenticatedEmail, String query) {
 		User me = findAuthenticatedUser(authenticatedEmail);

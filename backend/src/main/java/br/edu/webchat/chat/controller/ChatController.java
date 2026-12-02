@@ -76,6 +76,12 @@ public class ChatController {
 		return chatService.rename(chatId, authentication.getName(), request);
 	}
 
+	@DeleteMapping("/{chatId}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void deleteGroup(@PathVariable Long chatId, Authentication authentication) {
+		chatService.deleteGroup(chatId, authentication.getName());
+	}
+
 	@PostMapping("/{chatId}/avatar")
 	public ChatResponse changeAvatar(@PathVariable Long chatId, @RequestParam("file") MultipartFile file,
 			Authentication authentication) {

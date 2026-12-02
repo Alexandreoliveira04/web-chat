@@ -8,7 +8,7 @@ aplicação publicada no Google Cloud e o deploy automático pela `main` funcion
 - [x] **Aplicação publicada** no Google Cloud Run, com banco PostgreSQL em nuvem (Neon) e
   arquivos no Cloud Storage: https://webchat-526263320837.us-central1.run.app
 - [x] **Deploy automático** a cada merge na `main`, pelo GitHub Actions.
-- [x] **Documentação técnica** atualizada: sete módulos, 15 migrations e 277 testes.
+- [x] **Documentação técnica** atualizada: sete módulos, 15 migrations e 282 testes.
 - [ ] **Enviar a URL e a documentação em PDF.**
 
 ## Chamadas de voz
