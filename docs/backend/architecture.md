@@ -168,7 +168,7 @@ cd backend
 ./mvnw test
 ```
 
-São 277 métodos `@Test`, em quatro camadas:
+São 282 métodos `@Test`, em quatro camadas:
 
 | Tipo | Como | Cobre |
 | ---- | ---- | ----- |
